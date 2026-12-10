@@ -607,8 +607,13 @@ bool Parser::loadDefinitions(const json& j)
                     string event_group_name = event_group_iter.key();
                     LIBEVENTS_PARSER_DEBUG_PRINTF("Event group: %s\n", event_group_name.c_str());
 
-                    for (json::const_iterator event_iter = event_group["events"].begin();
-                         event_iter != event_group["events"].end(); ++event_iter) {
+                    // "events" is optional (validation/schema.json): a group without it defines no events
+                    if (event_group.is_object() && !event_group.contains("events")) {
+                        continue;
+                    }
+                    const json& group_events = event_group.at("events");
+                    for (json::const_iterator event_iter = group_events.begin(); event_iter != group_events.end();
+                         ++event_iter) {
                         const auto& event = event_iter.value();
 
                         std::unique_ptr<EventDefinition> event_def{new EventDefinition{}};
