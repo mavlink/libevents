@@ -4,6 +4,7 @@
 #include <cstring>
 #include <fstream>
 #include <iomanip>
+#include <limits>
 #include <sstream>
 
 #include "nlohmann/json.hpp"
@@ -39,6 +40,34 @@ static inline std::string& rtrim(std::string& s)
 static inline string& trim(std::string& str)
 {
     return ltrim(rtrim(str));
+}
+
+/**
+ * Parse a numeric key of the definitions (component ID, event sub-ID, enum entry value or mode group index).
+ * The key must be a non-empty string of decimal digits (the "^[0-9]+$" key pattern of validation/schema.json)
+ * with a value in [0, max_value]. Signs, whitespace, trailing characters and out-of-range values are rejected,
+ * and nothing throws, so the caller can treat the key as an invalid definition.
+ * @return true and the value in result if the key is valid, false otherwise (result is not modified)
+ */
+template <typename T>
+static bool parseKey(const std::string& key, uint64_t max_value, T& result)
+{
+    if (key.empty()) {
+        return false;
+    }
+    uint64_t value = 0;
+    for (const char c : key) {
+        if (c < '0' || c > '9') {
+            return false;
+        }
+        const uint64_t digit = static_cast<uint64_t>(c - '0');
+        if (value > max_value / 10 || (value == max_value / 10 && digit > max_value % 10)) {
+            return false;  // value * 10 + digit > max_value
+        }
+        value = value * 10 + digit;
+    }
+    result = static_cast<T>(value);
+    return true;
 }
 
 namespace events
@@ -533,7 +562,12 @@ bool Parser::loadDefinitions(const json& j)
                         for (json::const_iterator entry_iter = event_enum["entries"].begin();
                              entry_iter != event_enum["entries"].end(); ++entry_iter) {
                             const auto& entry = entry_iter.value();
-                            uint64_t value = std::stoull(entry_iter.key());
+                            uint64_t value = 0;
+                            if (!parseKey(entry_iter.key(), std::numeric_limits<uint64_t>::max(), value)) {
+                                LIBEVENTS_PARSER_DEBUG_PRINTF("Error: invalid enum entry value: %s\n",
+                                                              entry_iter.key().c_str());
+                                return false;
+                            }
                             EnumEntryDefinition entry_def;
                             entry_def.name = entry.at("name").get<string>();
                             entry_def.description = entry.at("description").get<string>();
@@ -559,7 +593,11 @@ bool Parser::loadDefinitions(const json& j)
             }
 
             string event_namespace = component["namespace"].get<string>();
-            uint32_t component_id = std::stoul(comp_iter.key()) & 0xff;
+            uint32_t component_id = 0;
+            if (!parseKey(comp_iter.key(), 0xff, component_id)) {
+                LIBEVENTS_PARSER_DEBUG_PRINTF("Error: invalid component ID: %s\n", comp_iter.key().c_str());
+                return false;
+            }
             LIBEVENTS_PARSER_DEBUG_PRINTF("Component: id=%i, ns=%s\n", component_id, event_namespace.c_str());
 
             if (component.contains("event_groups")) {
@@ -591,7 +629,11 @@ bool Parser::loadDefinitions(const json& j)
                             event_def->description = event.at("description").get<string>();
                         }
 
-                        uint32_t sub_id = std::stoul(event_iter.key()) & 0xffffff;
+                        uint32_t sub_id = 0;
+                        if (!parseKey(event_iter.key(), 0xffffff, sub_id)) {
+                            LIBEVENTS_PARSER_DEBUG_PRINTF("Error: invalid event ID: %s\n", event_iter.key().c_str());
+                            return false;
+                        }
                         event_def->id = sub_id | (component_id << 24);
                         LIBEVENTS_PARSER_DEBUG_PRINTF("  Event: %s, ID=0x%08x, msg: %s\n", event_def->name.c_str(),
                                                       event_def->id, event_def->message.c_str());
@@ -664,7 +706,12 @@ bool Parser::loadDefinitions(const json& j)
                      group_iter != navigation_mode_groups_js["groups"].end(); ++group_iter) {
                     const auto& entry = group_iter.value();
                     std::set<uint32_t> modes;
-                    int value = static_cast<int>(std::stoull(group_iter.key()));
+                    int value = 0;
+                    if (!parseKey(group_iter.key(), static_cast<uint64_t>(std::numeric_limits<int>::max()), value)) {
+                        LIBEVENTS_PARSER_DEBUG_PRINTF("Error: invalid navigation mode group: %s\n",
+                                                      group_iter.key().c_str());
+                        return false;
+                    }
                     for (json::const_iterator mode_iter = entry.begin(); mode_iter != entry.end(); ++mode_iter) {
                         modes.insert(mode_iter.value().get<uint32_t>());
                     }
