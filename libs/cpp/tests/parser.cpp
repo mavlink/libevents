@@ -532,3 +532,42 @@ TEST(Parser, NavigationModeGroupKeyAtItsLimitLoads)
     ASSERT_EQ(groups.count(std::numeric_limits<int>::max()), 1u);
     EXPECT_EQ(groups.at(std::numeric_limits<int>::max()), std::set<uint32_t>{1u});
 }
+
+TEST(Parser, EventGroupWithoutEventsDefinesNoEvents)
+{
+    // Given a group without "events" (allowed by the schema) before, then after, a group with event 1
+    const std::vector<std::string> files{
+        R"({"version":2,"components":{"50":{"namespace":"m","event_groups":{"empty":{},)"
+        R"("with_events":{"events":{"1":{"name":"done","message":"Done"}}}}}}})",
+        R"({"version":2,"components":{"50":{"namespace":"m","event_groups":{"default":{"events":{"1":{)"
+        R"("name":"done","message":"Done"}}},"other":{}}}}})",
+    };
+
+    for (const auto& definitions : files) {
+        SCOPED_TRACE(definitions);
+        events::parser::Parser p;
+
+        // When loading them
+        const bool loaded = p.loadDefinitions(definitions);
+
+        // Then they load, with the event of the other group
+        ASSERT_TRUE(loaded);
+        const auto parsed_event = p.parse(eventWithId((50u << 24) | 1u));
+        ASSERT_TRUE(parsed_event);
+        EXPECT_EQ(parsed_event->name(), "done");
+    }
+}
+
+TEST(Parser, EventGroupThatIsNotAnObjectFailsTheLoad)
+{
+    // Given an event group that is a number
+    events::parser::Parser p;
+    const std::string definitions =
+        R"({"version":2,"components":{"50":{"namespace":"m","event_groups":{"default":5}}}})";
+
+    // When loading it
+    const bool loaded = p.loadDefinitions(definitions);
+
+    // Then the load fails
+    EXPECT_FALSE(loaded);
+}
