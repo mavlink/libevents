@@ -16,8 +16,8 @@ try:
 except ImportError as e:
     print("Failed to import jinja2: " + str(e))
     print("")
-    print("You may need to install it using:")
-    print("    pip3 install --user jinja2")
+    print("You may need to activate any venv and install it:")
+    print("    pip3 install jinja2")
     print("")
     sys.exit(1)
 
