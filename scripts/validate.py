@@ -17,8 +17,8 @@ try:
 except ImportError as e:
     print("Failed to import jsonschema: " + str(e))
     print("")
-    print("You may need to install it using:")
-    print("    pip3 install --user jsonschema")
+    print("You may need to activate any venv and install it:")
+    print("    pip3 install jsonschema")
     print("")
     sys.exit(1)
 
