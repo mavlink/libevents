@@ -39,6 +39,7 @@ check_json_format validation/schema.translation.json
 
 ./scripts/generate_all.sh --check || (echo -e "Run\n./scripts/generate_all.sh\nand commit the changes\n" && exit -1)
 
+python3 scripts/test_combine.py
 ./scripts/run_pylint.sh
 
 popd
