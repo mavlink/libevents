@@ -71,7 +71,9 @@ def main():
 
                         if group_name in matching_comp["event_groups"]:
                             matching_group = matching_comp["event_groups"][group_name]
-                            # events
+                            if "events" not in group:
+                                continue
+                            matching_group.setdefault("events", {})
                             for event_sub_id in group["events"]:
                                 event = group["events"][event_sub_id]
                                 assert not event_sub_id in matching_group["events"], \
